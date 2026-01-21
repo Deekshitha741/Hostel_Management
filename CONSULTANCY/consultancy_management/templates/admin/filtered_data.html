@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+
+{% block title %}View Filtered Data{% endblock %}
+
+{% block content %}
+<div class="dashboard-layout">
+    <aside class="sidebar animate-slideInLeft">
+        <div class="sidebar-header">
+            <h2 class="sidebar-title">Admin Panel</h2>
+        </div>
+        <ul class="sidebar-nav">
+            <li><a href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
+            <li><a href="{{ url_for('admin.manage_consultancies') }}">Manage Hostels</a></li>
+            <li><a href="{{ url_for('admin.add_student_page') }}">Add Students</a></li>
+            <li><a href="{{ url_for('admin.filtered_data') }}" class="active">View Data</a></li>
+            <li><a href="{{ url_for('admin.announcements') }}">Announcements</a></li>
+            <li><a href="{{ url_for('admin.payment_history') }}">Payment History</a></li>
+        </ul>
+    </aside>
+    
+    <main class="main-content">
+        <div class="page-header animate-fadeIn">
+            <h1 class="page-title">View Filtered Data</h1>
+        </div>
+        
+        <div class="filter-section animate-fadeIn">
+            <form method="GET" action="{{ url_for('admin.filtered_data') }}" id="filterForm">
+                <div class="filter-row">
+                    <div class="filter-group">
+                        <label class="form-label">Filter by Hostel</label>
+                        <select name="consultancy_id" class="form-control">
+                            <option value="">All Hostels</option>
+                            {% for consultancy in consultancies %}
+                            <option value="{{ consultancy.id }}" {% if selected_consultancy == consultancy.id %}selected{% endif %}>
+                                {{ consultancy.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label class="form-label">Filter by Pending Fee</label>
+                        <select name="pending_filter" class="form-control">
+                            <option value="">All Students</option>
+                            <option value="has_pending" {% if request.args.get('pending_filter') == 'has_pending' %}selected{% endif %}>Has Pending Fees</option>
+                            <option value="no_pending" {% if request.args.get('pending_filter') == 'no_pending' %}selected{% endif %}>No Pending Fees</option>
+                        </select>
+                    </div>
+                    <div class="filter-group">
+                        <label class="form-label">Search Student</label>
+                        <input type="text" name="search" class="form-control" placeholder="Search by PRN, Name, Email..." value="{{ request.args.get('search', '') }}">
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="align-self: flex-end;">Apply Filters</button>
+                </div>
+            </form>
+        </div>
+        
+        <div class="action-buttons animate-fadeIn">
+            <a href="{{ url_for('admin.export_students', consultancy_id=selected_consultancy if selected_consultancy else '') }}" 
+               class="btn btn-success">Export to Excel</a>
+        </div>
+        
+        <div class="card animate-fadeIn">
+            <h3 class="card-header">Students Data ({{ students|length }} students)</h3>
+            <div style="background-color: #d1f4ff; padding: 1rem; border-radius: 5px; margin-bottom: 1rem; border-left: 4px solid #0ea5e9;">
+                <p style="color: #0c4a6e; margin: 0;">
+                    <strong>💡 Tip:</strong> Click on any cell to edit. Changes are saved automatically. 
+                    Phone number changes will update the student's password.
+                </p>
+            </div>
+            <div class="table-wrapper">
+                <table id="studentsTable">
+                    <thead>
+                        <tr>
+                            <th>PRN</th>
+                            <th>Name</th>
+                            <th>Branch</th>
+                            <th>Email</th>
+                            <th>Phone</th>
+                            <th>Hostel</th>
+                            <th>Total Fees</th>
+                            <th>Paid</th>
+                            <th>Pending</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for student in students %}
+                        <tr data-student-id="{{ student.id }}" class="animate-fadeIn">
+                            <td contenteditable="true" data-field="prn" class="editable-cell">{{ student.prn }}</td>
+                            <td contenteditable="true" data-field="full_name" class="editable-cell">{{ student.full_name }}</td>
+                            <td contenteditable="true" data-field="branch" class="editable-cell">{{ student.branch }}</td>
+                            <td contenteditable="true" data-field="email" class="editable-cell">{{ student.email }}</td>
+                            <td contenteditable="true" data-field="phone" class="editable-cell" title="Changing phone updates password">{{ student.phone }}</td>
+                            <td>{{ student.consultancy.name }}</td>
+                            <td contenteditable="true" data-field="total_fees" class="editable-cell">{{ student.total_fees }}</td>
+                            <td>₹{{ "{:,.2f}".format(student.fees_paid) }}</td>
+                            <td>₹{{ "{:,.2f}".format(student.fees_pending) }}</td>
+                            <td>
+                                <button onclick="deleteStudent('{{ student.id }}')" class="btn btn-danger" style="padding: 5px 15px;">
+                                    Delete
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+</div>
+
+<style>
+    .table-wrapper {
+        overflow-x: auto;
+        margin: 0 -1.5rem;
+        padding: 0 1.5rem;
+    }
+    
+    .editable-cell {
+        cursor: text;
+        position: relative;
+        min-width: 100px;
+    }
+    
+    .editable-cell:hover {
+        background-color: #f0f9ff;
+        outline: 1px solid #0ea5e9;
+    }
+    
+    .editable-cell:focus {
+        background-color: #fff;
+        outline: 2px solid #2563eb;
+    }
+    
+    .saving-indicator {
+        display: inline-block;
+        margin-left: 0.5rem;
+        color: #f59e0b;
+        font-size: 14px;
+    }
+    
+    .saved-indicator {
+        display: inline-block;
+        margin-left: 0.5rem;
+        color: #10b981;
+        font-size: 14px;
+    }
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const editableCells = document.querySelectorAll('.editable-cell');
+    
+    editableCells.forEach(cell => {
+        let originalValue = cell.textContent.trim();
+        
+        cell.addEventListener('focus', function() {
+            originalValue = this.textContent.trim();
+        });
+        
+        cell.addEventListener('blur', function() {
+            const newValue = this.textContent.trim();
+            
+            if (newValue !== originalValue && newValue !== '') {
+                const row = this.closest('tr');
+                const studentId = row.dataset.studentId;
+                const field = this.dataset.field;
+                
+                this.innerHTML = newValue + ' <span class="saving-indicator">💾 Saving...</span>';
+                updateStudent(studentId, field, newValue, this);
+            } else if (newValue === '') {
+                this.textContent = originalValue;
+                alert('Field cannot be empty');
+            }
+        });
+        
+        cell.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                this.blur();
+            }
+        });
+    });
+});
+
+function updateStudent(studentId, field, value, cellElement) {
+    const data = {};
+    data[field] = value;
+    
+    fetch('/admin/students/update/' + studentId, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            cellElement.innerHTML = value + ' <span class="saved-indicator">✓ Saved</span>';
+            
+            if (field === 'total_fees') {
+                const row = cellElement.closest('tr');
+                const cells = row.cells;
+                cells[8].textContent = '₹' + data.student.fees_pending.toFixed(2);
+            }
+            
+            setTimeout(() => {
+                cellElement.textContent = value;
+            }, 2000);
+            
+            if (field === 'phone') {
+                alert('Phone number updated! The student password has been changed to: ' + value);
+            }
+        } else {
+            alert('Error updating student: ' + data.message);
+            cellElement.textContent = cellElement.textContent.replace(' 💾 Saving...', '');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error updating student');
+        cellElement.textContent = cellElement.textContent.replace(' 💾 Saving...', '');
+    });
+}
+
+function deleteStudent(studentId) {
+    if (!confirm('Are you sure you want to delete this student? This action cannot be undone.')) {
+        return;
+    }
+    
+    fetch('/admin/students/delete/' + studentId, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const row = document.querySelector('tr[data-student-id="' + studentId + '"]');
+            row.remove();
+            alert('Student deleted successfully');
+        } else {
+            alert('Error deleting student: ' + data.message);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error deleting student');
+    });
+}
+</script>
+{% endblock %}
